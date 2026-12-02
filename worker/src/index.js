@@ -12,6 +12,7 @@
 //   GET /aliments?q= → produits de marque trouvés dans Open Food Facts (voir aliments.js)
 //   POST /fiche   → fiche détaillée d'une recette (voir fiche.js)
 //   /push/…       → rappels quotidiens des compléments (voir rappels.js)
+//   /sante        → pas et poids envoyés par un Raccourci iOS (voir sante.js)
 //   cron          → toutes les 5 min, envoie les rappels dont l'heure est passée
 //
 // Le site passe par son origine (ALLOWED_ORIGINS).
@@ -22,6 +23,7 @@ import { handleObjectif } from './objectif.js';
 import { handleAliments } from './aliments.js';
 import { handleFiche } from './fiche.js';
 import { handlePush, runRappels } from './rappels.js';
+import { handleSante } from './sante.js';
 
 const DB_KEY = 'db';
 const BACKUP_DAYS = 30;
@@ -94,6 +96,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/store' || url.pathname.startsWith('/store/')) return handleStore(request, env, url);
+    // Appelé par le Raccourci iOS (sans origine) ou par l'app : protégé par le jeton
+    if (url.pathname === '/sante') {
+      const cors = corsHeaders(request.headers.get('Origin') || '', env);
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: (({ ok, ...h }) => h)(cors) });
+      return handleSante(request, env, cors, reply, url);
+    }
     if (url.pathname.startsWith('/push/')) {
       const cors = corsHeaders(request.headers.get('Origin') || '', env);
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: (({ ok, ...h }) => h)(cors) });
