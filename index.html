@@ -1107,7 +1107,7 @@ function offToFood(p){
 function searchOFF(q){
   var ctrl=new AbortController();searchAbort=ctrl;
   var local=searchLocal(q);
-  var timeout=setTimeout(function(){ctrl.abort();},9000);
+  var timeout=setTimeout(function(){ctrl.abort();},13000);
   fetch(SYNC_URL.replace(/\/store$/,'/aliments')+'?q='+encodeURIComponent(q),{signal:ctrl.signal})
   .then(function(r){if(!r.ok)throw new Error('serveur');return r.json();})
   .then(function(data){
@@ -1155,9 +1155,13 @@ function searchOFFDirect(q,local){
 // Base locale : tous les mots tapés doivent se retrouver dans le nom, sans
 // tenir compte des accents (« oeuf » trouve « Œufs brouillés »).
 function normTxt(t){return String(t||'').toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+// Mots du quotidien → mots de la base (« patate » trouve « Pommes de terre »)
+var SYN_LOCAL=[[/\bpatates?\b(?!\s+douces?)/g,'pomme de terre'],[/\bpdt\b/g,'pomme de terre'],[/\bblanc de poulet\b/g,'poulet'],[/\bpates\b/g,'pate'],[/\byaourts?\b/g,'yaourt']];
 function searchLocal(q){
-  var mots=normTxt(q).split(/\s+/).filter(Boolean);
-  return getAllFoods().filter(function(f){var n=normTxt(f.nom);return mots.every(function(m){return n.indexOf(m)>=0;});}).slice(0,5);
+  var qn=normTxt(q),qs=qn;
+  SYN_LOCAL.forEach(function(s){qs=qs.replace(s[0],s[1]);});
+  var listes=[qn,qs].map(function(t){return t.split(/\s+/).filter(Boolean);});
+  return getAllFoods().filter(function(f){var n=normTxt(f.nom);return listes.some(function(mots){return mots.every(function(m){return n.indexOf(m)>=0;});});}).slice(0,5);
 }
 
 function renderSearchResults(local,off,loading,offline){
