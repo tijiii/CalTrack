@@ -75,6 +75,9 @@ select option{background:var(--surface2)}
 .btn-danger{background:var(--danger-soft);color:var(--danger);border:1px solid var(--danger-line)}
 .search-wrap{position:relative}
 .search-wrap input{padding-left:2.2rem}
+.search-line{position:relative;display:flex;gap:8px;align-items:center}
+.search-line input{flex:1}
+.search-done{display:none;flex-shrink:0}
 .search-icon{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);color:var(--text3);pointer-events:none}
 .search-results{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:100;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);max-height:260px;overflow-y:auto;overscroll-behavior:contain;box-shadow:0 8px 32px rgba(0,0,0,.4)}
 .search-item{padding:.65rem 1rem;cursor:pointer;font-size:.88rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;min-height:44px}
@@ -296,13 +299,18 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
   /* modal bottom sheet */
   .modal-bg{align-items:flex-end}
   .modal{border-radius:var(--rlg);padding:1.25rem 1rem calc(1rem + env(safe-area-inset-bottom));width:100%}
-  /* search results : au dessus du champ sur mobile */
-  .search-results{position:static;margin-top:4px;box-shadow:none;max-height:45vh}
-  /* place pour remonter le champ de recherche en haut de la fenêtre */
-  #add-modal .modal:has(#modal-results[style*="block"]){padding-bottom:calc(50vh + env(safe-area-inset-bottom))}
-  /* pendant la recherche, la liste prend toute la largeur */
-  #add-modal .modal:has(#modal-results[style*="block"]) .scan-btn{display:none}
-  .search-icon{top:1.45rem}
+  /* Recherche d'aliment : la fenêtre devient un écran de recherche calé sur
+     la partie visible au-dessus du clavier (--vv-top / --vv-h, voir
+     entrerRecherche), le champ en haut et la liste qui défile dessous */
+  .search-results{position:static;margin-top:6px;box-shadow:none;max-height:45vh}
+  #add-modal.search-mode{align-items:flex-start}
+  #add-modal.search-mode .modal{position:fixed;left:0;right:0;top:var(--vv-top,0px);height:var(--vv-h,100%);max-height:none;max-width:none;border-radius:0;border:none;padding:calc(.6rem + env(safe-area-inset-top)) .75rem .5rem;display:flex;flex-direction:column;overflow:hidden;transform:none!important;animation:none!important}
+  #add-modal.search-mode .modal>*:not(.search-row){display:none!important}
+  #add-modal.search-mode .search-row{flex:1;min-height:0;margin:0!important;display:flex;align-items:stretch!important}
+  #add-modal.search-mode .scan-btn{display:none}
+  #add-modal.search-mode .search-group,#add-modal.search-mode .search-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+  #add-modal.search-mode .search-results{display:block!important;flex:1;min-height:0;max-height:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-color:var(--border)}
+  #add-modal.search-mode .search-done{display:inline-flex}
   /* bloquer le scroll de l'arrière plan quand modal ouverte */
   .bot-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border2);z-index:100;padding-bottom:env(safe-area-inset-bottom)}
   .bot-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px;background:none;border:none;color:var(--text3);font-size:.6rem;font-family:var(--font-body);cursor:pointer;min-height:54px}
@@ -620,12 +628,15 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
       <div id="meal-items" class="mt1"></div>
       <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text2);margin-top:.5rem;cursor:pointer"><input type="checkbox" id="meal-keep" checked style="width:auto;min-height:0"> Garder ce repas dans mes favoris pour le refaire</label>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:1rem;align-items:flex-start">
+    <div class="search-row" style="display:flex;gap:8px;margin-bottom:1rem;align-items:flex-start">
       <button class="btn btn-ghost scan-btn" style="flex:1;align-self:stretch;max-height:2.9rem" onclick="openBarcodeScanner()">📷 Scanner</button>
-      <div class="form-group" style="flex:3;margin:0">
+      <div class="form-group search-group" style="flex:3;margin:0">
         <div class="search-wrap">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="modal-search" placeholder="Poulet, avoine chocolat Bjorg…" oninput="modalSearch()" autocomplete="off">
+          <div class="search-line">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="modal-search" placeholder="Poulet, avoine chocolat Bjorg…" oninput="modalSearch()" onfocus="entrerRecherche()" autocomplete="off" enterkeyhint="search">
+            <button type="button" class="btn btn-ghost search-done" onclick="quitterRecherche()">Fermer</button>
+          </div>
           <div class="search-results" id="modal-results" style="display:none"></div>
         </div>
       </div>
@@ -1032,6 +1043,7 @@ function openAddModal(kind){
   document.body.style.width='100%';
 }
 function closeModal(){
+  quitterRecherche();
   hideSheet('add-modal');
   document.getElementById('modal-results').style.display='none';
   if(searchAbort)searchAbort.abort();
@@ -1070,7 +1082,7 @@ function renderRecents() {
 
 function modalSearch(){
   var q=document.getElementById('modal-search').value.trim();
-  if(q.length<2){document.getElementById('modal-results').style.display='none';return;}
+  if(q.length<2){var r0=document.getElementById('modal-results');r0.style.display='none';if(rechercheActive)r0.innerHTML='<div class="search-item" style="color:var(--text3)">Tape au moins 2 lettres…</div>';return;}
   var local=searchLocal(q);
   clearTimeout(searchTimer);if(searchAbort)searchAbort.abort();
   if(navigator.onLine===false){renderSearchResults(local,[],false,true);return;}
@@ -1095,7 +1107,7 @@ function offToFood(p){
 function searchOFF(q){
   var ctrl=new AbortController();searchAbort=ctrl;
   var local=searchLocal(q);
-  var timeout=setTimeout(function(){ctrl.abort();},9000);
+  var timeout=setTimeout(function(){ctrl.abort();},13000);
   fetch(SYNC_URL.replace(/\/store$/,'/aliments')+'?q='+encodeURIComponent(q),{signal:ctrl.signal})
   .then(function(r){if(!r.ok)throw new Error('serveur');return r.json();})
   .then(function(data){
@@ -1143,9 +1155,13 @@ function searchOFFDirect(q,local){
 // Base locale : tous les mots tapés doivent se retrouver dans le nom, sans
 // tenir compte des accents (« oeuf » trouve « Œufs brouillés »).
 function normTxt(t){return String(t||'').toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+// Mots du quotidien → mots de la base (« patate » trouve « Pommes de terre »)
+var SYN_LOCAL=[[/\bpatates?\b(?!\s+douces?)/g,'pomme de terre'],[/\bpdt\b/g,'pomme de terre'],[/\bblanc de poulet\b/g,'poulet'],[/\bpates\b/g,'pate'],[/\byaourts?\b/g,'yaourt']];
 function searchLocal(q){
-  var mots=normTxt(q).split(/\s+/).filter(Boolean);
-  return getAllFoods().filter(function(f){var n=normTxt(f.nom);return mots.every(function(m){return n.indexOf(m)>=0;});}).slice(0,5);
+  var qn=normTxt(q),qs=qn;
+  SYN_LOCAL.forEach(function(s){qs=qs.replace(s[0],s[1]);});
+  var listes=[qn,qs].map(function(t){return t.split(/\s+/).filter(Boolean);});
+  return getAllFoods().filter(function(f){var n=normTxt(f.nom);return listes.some(function(mots){return mots.every(function(m){return n.indexOf(m)>=0||(m.length>3&&/s$/.test(m)&&n.indexOf(m.slice(0,-1))>=0);});});}).slice(0,5);
 }
 
 function renderSearchResults(local,off,loading,offline){
@@ -1161,35 +1177,55 @@ function renderSearchResults(local,off,loading,offline){
   }
   else if(offline){html+='<div class="search-item" style="color:var(--text3)">Hors ligne : seulement ta base'+(local.length?'':' (rien trouvé)')+'. Les produits de marque reviendront avec le réseau.</div>';}
   else if(!loading&&local.length===0){html='<div class="search-item" style="color:var(--text3)">Aucun résultat — essayez un autre mot</div>';}
+  // Toujours une sortie : l'IA estime un produit introuvable dans les bases
+  var q0=document.getElementById('modal-search').value.trim();
+  if(q0.length>=2&&!loading)html+='<div class="search-item" onclick="estimerAvecIA()" style="color:var(--text2)"><div>✨ Pas trouvé ? L\'IA estime « '+esc(q0)+' »</div></div>';
   var res=document.getElementById('modal-results');
   res.innerHTML=html;
   if(!html){res.style.display='none';return;}
-  // Sur téléphone, la liste reste dans la fenêtre, juste sous le champ :
-  // un positionnement « fixe » se décale sur iPhone quand le clavier s'ouvre.
-  // On remonte le champ en haut de la fenêtre pour que la liste tienne entre
-  // le champ et le clavier.
-  if(window.innerWidth<=768){
-    res.style.display='block';
-    placerResultats();
-    return;
-  }
   res.style.display='block';
 }
 
-function placerResultats(){
-  var res=document.getElementById('modal-results');
-  if(!res||res.style.display==='none'||window.innerWidth>768)return;
-  var input=document.getElementById('modal-search'),modal=input.closest('.modal');
-  var haut=modal.getBoundingClientRect().top,r=input.getBoundingClientRect();
-  modal.scrollTop+=r.top-haut-12;
-  // Hauteur visible réelle (sans le clavier) sous le champ
-  var vv=window.visualViewport,visible=vv?vv.height+vv.offsetTop:window.innerHeight;
-  var dispo=visible-input.getBoundingClientRect().bottom-16;
-  res.style.maxHeight=Math.max(140,Math.min(dispo,window.innerHeight*0.55))+'px';
+// ── Recherche d'aliment sur téléphone ──
+// Sur iPhone, le clavier ne réduit pas la page : il la recouvre et Safari la
+// fait défiler, si bien que la liste sous le champ part hors de vue. Pendant la
+// recherche, la fenêtre devient donc un écran calé sur la zone visible
+// (visualViewport) : champ en haut, propositions qui défilent jusqu'au clavier.
+var rechercheActive=false;
+function ajusterRecherche(){
+  if(!rechercheActive)return;
+  var vv=window.visualViewport,bg=document.getElementById('add-modal');
+  var top=vv?vv.offsetTop:0,h=vv?vv.height:window.innerHeight;
+  bg.style.setProperty('--vv-top',top+'px');
+  bg.style.setProperty('--vv-h',h+'px');
 }
-if(window.visualViewport)visualViewport.addEventListener('resize',placerResultats);
+function entrerRecherche(){
+  if(window.innerWidth>768||rechercheActive)return;
+  rechercheActive=true;
+  var bg=document.getElementById('add-modal');
+  bg.classList.add('search-mode');
+  ajusterRecherche();
+  var res=document.getElementById('modal-results');
+  if(!res.innerHTML.trim())res.innerHTML='<div class="search-item" style="color:var(--text3)">Tape au moins 2 lettres…</div>';
+  // Safari décale parfois la page en ouvrant le clavier : on la remet à sa place
+  setTimeout(function(){window.scrollTo(0,0);ajusterRecherche();},50);
+  setTimeout(ajusterRecherche,350);
+}
+function quitterRecherche(){
+  if(!rechercheActive)return;
+  rechercheActive=false;
+  var bg=document.getElementById('add-modal');
+  bg.classList.remove('search-mode');
+  bg.style.removeProperty('--vv-top');bg.style.removeProperty('--vv-h');
+  var inp=document.getElementById('modal-search');if(document.activeElement===inp)inp.blur();
+  var res=document.getElementById('modal-results');res.style.display='none';
+  window.scrollTo(0,0);
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',ajusterRecherche);visualViewport.addEventListener('scroll',ajusterRecherche);}
+
 
 function selectFoodObj(s){
+  quitterRecherche();
   var f=JSON.parse(s);selFood=f;
   document.getElementById('modal-search').value=f.nom;
   document.getElementById('modal-results').style.display='none';
@@ -2418,6 +2454,12 @@ function renderCourses(){
 }
 
 // ===================== IA REPAS =====================
+// Depuis la recherche : on passe le texte tapé à l'analyse IA du repas
+function estimerAvecIA(){
+  var q=document.getElementById('modal-search').value.trim(),jour=document.getElementById('modal-day').value||state.currentDay;
+  closeModal();
+  setTimeout(function(){openAIModal();document.getElementById('ai-input').value=q;document.getElementById('ai-day').value=jour;},280);
+}
 function openAIModal(){
   document.getElementById('ai-input').value='';
   document.getElementById('ai-preview').style.display='none';
