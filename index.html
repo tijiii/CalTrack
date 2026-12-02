@@ -62,6 +62,12 @@ h1,h2,h3,h4{font-family:var(--font-display)}
 label{font-size:.78rem;color:var(--text2);font-weight:500}
 input,select{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);padding:.65rem .8rem;font-size:16px;font-family:var(--font-body);outline:none;transition:border-color .15s;width:100%}
 input:focus,select:focus{border-color:var(--accent)}
+/* Safari iOS donne aux champs date/heure une largeur à lui, qui déborde du cadre */
+input,select,textarea{min-width:0;max-width:100%}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-height:2.85rem;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left}
+.cols2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cols3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
 select option{background:var(--surface2)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:.65rem 1.2rem;border-radius:var(--r);font-family:var(--font-body);font-size:1rem;font-weight:500;cursor:pointer;border:none;transition:transform .12s cubic-bezier(.23,1,.32,1),background-color .15s,color .15s;min-height:44px}
 .btn-primary{background:var(--accent);color:var(--on-accent)}
@@ -210,7 +216,8 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
 .alert-card .alert-t{font-family:var(--font-display);font-weight:600;font-size:1.05rem;margin-bottom:.25rem}
 .alert-card .alert-d{font-size:.88rem;color:var(--text2);line-height:1.45}
 .inline-form{display:flex;gap:8px;align-items:flex-end}
-.inline-form .form-group{flex:1}
+.inline-form .form-group{flex:1;min-width:0}
+.inline-form .btn{flex-shrink:0}
 .row-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:.5rem 0;border-bottom:1px solid var(--border);font-size:.9rem}
 .row-line:last-child{border-bottom:none}
 .muted{color:var(--text3);font-size:.8rem}
@@ -234,6 +241,13 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
 .seance-body{margin-top:.75rem}
 .ex{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:.6rem 0;border-bottom:1px solid var(--border)}
 .ex-name{font-size:1rem}
+.ex.has-perf{border-bottom:none;padding-bottom:.2rem}
+.perf{padding:0 0 .6rem;border-bottom:1px solid var(--border);font-size:.85rem}
+.perf-line{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text2)}
+.perf-sugg{margin-top:2px;color:var(--fib);font-size:.82rem}
+.perf-edit{margin-top:.6rem;padding:.75rem;background:var(--surface2)}
+.perf-set{display:grid;grid-template-columns:3.6rem minmax(0,1fr) auto minmax(0,1fr) auto;gap:6px;align-items:center;margin-bottom:6px}
+.perf-set input{padding:.5rem .6rem;background:var(--surface)}
 .ex-series{font-weight:600;white-space:nowrap}
 .ex-note{font-size:.8rem;color:var(--text2);font-style:italic;margin-top:1px}
 .ss{border-left:2px solid var(--text);padding-left:.75rem;margin:.6rem 0}
@@ -259,7 +273,8 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
 @media(max-width:768px){
   .app{grid-template-columns:1fr}
   .sidebar{display:none}
-  .main{padding-bottom:74px;overflow-x:hidden;padding-top:env(safe-area-inset-top)}
+  .sync-status{top:auto;bottom:calc(62px + env(safe-area-inset-bottom));right:.5rem}
+  .main{padding-bottom:96px;overflow-x:hidden;padding-top:env(safe-area-inset-top)}
   .page{padding:.75rem;padding-top:calc(.75rem + env(safe-area-inset-top));overflow-x:hidden}
   .stats-grid{grid-template-columns:repeat(2,1fr);gap:8px}
   .macros-row{grid-template-columns:repeat(2,1fr)}
@@ -3025,6 +3040,7 @@ function appliquerNouveauPlan(){
 function dkey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function parseDkey(k){var p=String(k).split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
 function fmtJour(k){return parseDkey(k).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});}
+function derniersJours(n){var r=[];for(var i=0;i<n;i++){var d=new Date();d.setDate(d.getDate()-i);r.push(dkey(d));}return r;}
 function fmtKg(n){return (Math.round(n*10)/10).toFixed(1).replace('.',',');}
 function fmtKgC(n){return fmtKg(n).replace(/,0$/,'');}
 function cibleTxt(){var c=cible();return fmtKgC(c.min)+(c.max!==c.min?'–'+fmtKgC(c.max):'');}
@@ -3104,8 +3120,8 @@ function htmlPoids(){
   var rythmeTxt={ok:'Dans le rythme',lent:'Un peu lent',rapide:'Rapide',stagne:'Stagne',ajuste:'Nouveau réglage en cours',atteint:'Objectif atteint'}[a.etat];
   var h=alertePoidsHtml(false);
   h+='<div class="card section-gap"><div class="card-title">Pesée</div>'
-    +'<div class="inline-form mt1"><div class="form-group"><label>Date</label><input type="date" id="pesee-date" value="'+dkey()+'" max="'+dkey()+'"></div>'
-    +'<div class="form-group"><label>Poids (kg)</label><input type="number" id="pesee-kg" step="0.1" inputmode="decimal" placeholder="'+(pes[0]?fmtKg(pes[0].kg).replace(',','.'):'84')+'" onkeydown="if(event.key===\'Enter\')ajouterPesee()"></div>'
+    +'<div class="form-group mt1"><label>Jour</label><select id="pesee-date">'+derniersJours(14).map(function(d,i){return '<option value="'+d+'">'+(i===0?'Aujourd\'hui':i===1?'Hier':fmtJour(d))+'</option>';}).join('')+'</select></div>'
+    +'<div class="inline-form mt1"><div class="form-group"><label>Poids (kg)</label><input type="number" id="pesee-kg" step="0.1" inputmode="decimal" placeholder="'+(pes[0]?fmtKg(pes[0].kg).replace(',','.'):'84')+'" onkeydown="if(event.key===\'Enter\')ajouterPesee()"></div>'
     +'<button class="btn btn-primary" onclick="ajouterPesee()">OK</button></div>'
     +'<div class="muted mt1">Pèse-toi le matin à jeun, 3 à 4 fois par semaine : l\'app compare les moyennes de chaque semaine.</div></div>';
   h+='<div class="stats-grid">'
@@ -3234,6 +3250,117 @@ var PROGRAMME=[
     {superset:true,ex:[{nom:'Élévations latérales',series:'3 × 15–20'},{nom:'Oiseau',series:'3 × 15'}]}
   ]}
 ];
+// ===================== SURCHARGE PROGRESSIVE =====================
+// Pour chaque exercice : charges et reps de chaque série, par séance. La
+// suggestion suit la double progression : on monte les reps jusqu'au haut de
+// la fourchette sur toutes les séries, puis on monte la charge.
+var perfOuverte=null;
+function exSlug(nom){return normTxt(nom).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');}
+// « 3 × 5–8 » → {n:3, lo:5, hi:8}
+function parseSeries(s){var m=/^(\d+)\s*×\s*(\d+)(?:\s*[–-]\s*(\d+))?$/.exec(String(s||'').trim());return m?{n:+m[1],lo:+m[2],hi:+(m[3]||m[2])}:null;}
+function getPerfs(slug){if(!state.perfs)state.perfs={};return state.perfs[slug]||[];}
+function fmtCharge(kg){return kg?String(kg).replace('.',',')+' kg':'PDC';}
+function perfTxt(p){
+  var kgs=p.sets.map(function(x){return x.kg;}),meme=kgs.every(function(k){return k===kgs[0];});
+  return meme?fmtCharge(kgs[0])+' × '+p.sets.map(function(x){return x.r;}).join(', '):p.sets.map(function(x){return fmtCharge(x.kg)+' × '+x.r;}).join(' · ');
+}
+function suggestion(e,p){
+  var sr=parseSeries(e.series);if(!sr||!p)return '';
+  var reps=p.sets.map(function(x){return x.r;});
+  var pas=e.repos==='long'?'+2,5 kg':'+1 à 2 kg';
+  if(reps.length>=sr.n&&reps.slice(0,sr.n).every(function(r){return r>=sr.hi;}))return '↑ Monte la charge ('+pas+') et repars à '+sr.lo+' reps';
+  if(reps.every(function(r){return r>=sr.lo;}))return '→ Même charge, vise +1 rep par série (jusqu\'à '+sr.hi+')';
+  return '→ Garde la charge, vise '+sr.lo+' reps sur chaque série';
+}
+function perfBloc(e){
+  var sr=parseSeries(e.series);if(!sr)return '';
+  var slug=exSlug(e.nom),l=getPerfs(slug),der=l[l.length-1],open=perfOuverte===slug;
+  var h='<div class="perf">';
+  h+='<div class="perf-line"><span>'+(der?'Dernière fois ('+fmtJour(der.d)+') : <b>'+perfTxt(der)+'</b>':'<span class="muted">Pas encore de charge notée</span>')+'</span><button class="rest-btn" onclick="togglePerf(\''+slug+'\')">'+(open?'Fermer':'✎ Noter')+'</button></div>';
+  if(der)h+='<div class="perf-sugg">'+suggestion(e,der)+'</div>';
+  if(open){
+    var auj=l.filter(function(p){return p.d===dkey();})[0],base=auj||der;
+    h+='<div class="perf-edit">';
+    for(var i=0;i<sr.n;i++){
+      var s0=base&&base.sets[i]||base&&base.sets[base.sets.length-1];
+      h+='<div class="perf-set"><span class="muted">Série '+(i+1)+'</span><input type="number" inputmode="decimal" step="0.5" id="pf-kg-'+i+'" placeholder="kg" value="'+(s0?s0.kg:'')+'"><span>×</span><input type="number" inputmode="numeric" id="pf-r-'+i+'" placeholder="'+sr.lo+'–'+sr.hi+'" value="'+(auj&&auj.sets[i]?auj.sets[i].r:'')+'"><span class="muted">reps</span></div>';
+    }
+    h+='<button class="btn btn-primary mt1" style="width:100%" onclick="savePerf(\''+slug+'\','+sr.n+')">Enregistrer pour aujourd\'hui</button>';
+    if(l.length)h+='<div class="mt1">'+l.slice(-5).reverse().map(function(p){return '<div class="row-line" style="font-size:.85rem"><span>'+fmtJour(p.d)+'</span><span>'+perfTxt(p)+'</span></div>';}).join('')+'</div>';
+    h+='</div>';
+  }
+  return h+'</div>';
+}
+function togglePerf(slug){perfOuverte=perfOuverte===slug?null:slug;renderSuivi();}
+function savePerf(slug,n){
+  var sets=[];
+  for(var i=0;i<n;i++){
+    var kgTxt=String(document.getElementById('pf-kg-'+i).value).replace(',','.');
+    // Charge vide : la même que la série d'avant
+    var kg=kgTxt===''&&sets.length?sets[sets.length-1].kg:(parseFloat(kgTxt)||0);
+    var r=parseInt(document.getElementById('pf-r-'+i).value,10);
+    if(r>0)sets.push({kg:Math.round(kg*4)/4,r:r});
+  }
+  if(!sets.length){toast('Note au moins les reps d\'une série');return;}
+  if(!state.perfs)state.perfs={};
+  var d=dkey(),l=(state.perfs[slug]||[]).filter(function(p){return p.d!==d;});
+  l.push({d:d,sets:sets});l.sort(function(a,b){return a.d<b.d?-1:1;});
+  state.perfs[slug]=l.slice(-40);
+  perfOuverte=null;saveState();renderSuivi();toast('Charges enregistrées','success');
+}
+
+// ===================== APPLE SANTÉ =====================
+// Un Raccourci iOS envoie les pas (et le poids) au serveur avec un jeton
+// propre à CalTrack ; l'app les récupère ici (worker/src/sante.js).
+var SANTE_URL=SYNC_URL.replace(/\/store$/,'/sante');
+function santeToken(){
+  if(!state.santeToken){var a=new Uint8Array(18);crypto.getRandomValues(a);state.santeToken=Array.from(a,function(x){return ('0'+x.toString(16)).slice(-2);}).join('');saveState();}
+  return state.santeToken;
+}
+function santeAdresse(){return SANTE_URL+'?t='+santeToken()+'&pas=';}
+async function syncSante(){
+  if(!state.santeToken)return;
+  try{
+    var r=await netFetch(SANTE_URL+'?t='+state.santeToken,{cache:'no-store'},10000);if(!r.ok)return;
+    var d=await r.json(),change=false,pas=getPas();
+    Object.keys(d.pas||{}).forEach(function(k){if(pas[k]!==d.pas[k]){pas[k]=d.pas[k];change=true;}});
+    // Le poids de la balance ne remplace pas une pesée notée à la main
+    var pes=getPesees();
+    Object.keys(d.poids||{}).forEach(function(k){if(!pes.some(function(e){return e.d===k;})){pes.push({d:k,kg:d.poids[k],sante:true});change=true;}});
+    if(change){pes.sort(function(a,b){return a.d<b.d?-1:1;});state.profil=Object.assign({},state.profil,{poids:pes[pes.length-1].kg});}
+    if(d.maj&&state.santeMaj!==d.maj){state.santeMaj=d.maj;change=true;}
+    if(change){saveState();refreshPlanViews();}
+  }catch(e){}
+}
+function initSante(){
+  syncSante();
+  setInterval(function(){if(document.visibilityState==='visible')syncSante();},5*60000);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')syncSante();});
+}
+var santeAide=false;
+function htmlSante(){
+  var relie=!!state.santeToken;
+  var h='<div class="card section-gap"><div class="flex-between"><div class="card-title" style="margin:0">Apple Santé</div>'+(state.santeMaj?'<span class="tag tag-green">Reçu '+new Date(state.santeMaj).toLocaleString('fr-FR',{weekday:'short',hour:'2-digit',minute:'2-digit'})+'</span>':'')+'</div>';
+  h+='<div class="muted mt1">Une app web ne peut pas lire Apple Santé directement. Un Raccourci sur ton iPhone envoie tes pas (et ton poids si tu as une balance connectée) à CalTrack plusieurs fois par jour.</div>';
+  if(!relie&&!santeAide)return h+'<button class="btn btn-primary mt2" style="width:100%" onclick="santeAide=true;santeToken();renderSuivi()">Relier Apple Santé</button></div>';
+  h+='<div class="form-group mt2"><label>Ton adresse CalTrack (à garder pour toi)</label><div class="inline-form"><input type="text" readonly id="sante-url" value="'+esc(santeAdresse())+'" onclick="this.select()"><button class="btn btn-ghost" onclick="copierSante()">Copier</button></div></div>';
+  h+='<ol class="rv-list mt2" style="font-size:.92rem">'
+    +'<li>Ouvre l\'app <b>Raccourcis</b> → <b>+</b>, nomme-le « CalTrack Santé ».</li>'
+    +'<li>Ajoute <b>Rechercher des échantillons de santé</b> : Type <b>Nombre de pas</b>, Date de début <b>est aujourd\'hui</b>, Regrouper par <b>Jour</b>.</li>'
+    +'<li>Ajoute <b>Calculer les statistiques</b> : <b>Somme</b>.</li>'
+    +'<li>Ajoute <b>Obtenir le contenu de l\'URL</b> : colle l\'adresse copiée, puis insère juste après « pas= » la variable <b>Statistiques</b>. Méthode : <b>POST</b>.</li>'
+    +'<li>Lance-le une fois avec ▶ : autorise l\'accès aux pas. Le message « CalTrack : … pas enregistrés » confirme que ça marche.</li>'
+    +'<li>Onglet <b>Automatisation</b> → <b>+</b> → <b>Heure de la journée</b> (par ex. 13 h, 19 h et 23 h, quotidien) → <b>Exécuter immédiatement</b> → choisis « CalTrack Santé ».</li>'
+    +'</ol>'
+    +'<div class="muted mt1">Poids (facultatif) : ajoute une 2ᵉ recherche, Type <b>Poids</b>, Date de début est aujourd\'hui, Trier par date (plus récent), Limite 1, puis termine l\'adresse par « &amp;kg= » suivi de cette variable. Une pesée notée à la main reste prioritaire.</div>';
+  return h+'</div>';
+}
+function copierSante(){
+  var v=santeAdresse();
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(function(){toast('Adresse copiée','success');},function(){document.getElementById('sante-url').select();});
+  else document.getElementById('sante-url').select();
+}
+
 var seanceOuverte=null;
 
 function getSeances(){if(!state.seances)state.seances=[];return state.seances;}
@@ -3244,7 +3371,7 @@ function prochaineSeance(){var faites=seancesSemaine().map(function(x){return x.
 
 function restBtn(type,label){var r=REPOS[type];return '<button class="rest-btn" onclick="event.stopPropagation();restStart('+r.s+',\''+(label||'Repos').replace(/'/g,'\\\'')+'\')">⏱ '+r.txt+'</button>';}
 function exHtml(e,avecRepos){
-  return '<div class="ex"><div style="flex:1;min-width:0"><div class="ex-name">'+esc(e.nom)+(e.series?' <span class="ex-series">'+esc(e.series)+'</span>':'')+'</div>'+(e.note?'<div class="ex-note">'+esc(e.note)+'</div>':'')+'</div>'+(avecRepos&&e.repos?restBtn(e.repos,e.nom):'')+'</div>';
+  return '<div class="ex'+(parseSeries(e.series)?' has-perf':'')+'"><div style="flex:1;min-width:0"><div class="ex-name">'+esc(e.nom)+(e.series?' <span class="ex-series">'+esc(e.series)+'</span>':'')+'</div>'+(e.note?'<div class="ex-note">'+esc(e.note)+'</div>':'')+'</div>'+(avecRepos&&e.repos?restBtn(e.repos,e.nom):'')+'</div>'+perfBloc(e);
 }
 function seanceHtml(s){
   var faite=getSeances().filter(function(x){return x.s===s.id&&x.d===dkey();})[0];
@@ -3254,7 +3381,7 @@ function seanceHtml(s){
   h+='<div class="seance-body"><div class="muted" style="margin-bottom:.4rem">💊 Collagène 10–15 g avec de la vitamine C, 30–60 min avant'+(s.reeduc?' la rééduc':' la séance')+'.</div>';
   s.blocs.forEach(function(b){
     if(b.superset){
-      h+='<div class="ss"><div class="ss-label"><span>Superset</span>'+restBtn('superset','Superset')+'</div>'+b.ex.map(function(e){return exHtml(e,false);}).join('')+'</div>';
+      h+='<div class="ss"><div class="ss-label"><span>Superset</span>'+restBtn('superset','Superset')+'</div>'+b.ex.map(function(e){return exHtml(Object.assign({repos:'superset'},e),false);}).join('')+'</div>';
     }else{
       if(b.titre)h+='<div class="bloc-label">'+esc(b.titre)+'</div>';
       h+=b.ex.map(function(e){return exHtml(e,true);}).join('');
@@ -3322,8 +3449,8 @@ function htmlCardio(){
   var saisis=j.filter(function(d){return pas[d]>0;}),moy=saisis.length?saisis.reduce(function(a,d){return a+pas[d];},0)/saisis.length:0;
   var max=Math.max.apply(null,j.map(function(d){return pas[d]||0;}).concat([PAS_MAX*1.1]));
   var h='<div class="card section-gap"><div class="flex-between"><div class="card-title" style="margin:0">Pas</div><span class="tag '+(pj>=PAS_MIN?'tag-green':'tag-warn')+'">'+fmtNb(PAS_MIN)+'–'+fmtNb(PAS_MAX)+' par jour</span></div>'
-    +'<div class="inline-form mt1"><div class="form-group" style="flex:1.3"><label>Jour</label><select id="pas-jour">'+j.filter(function(d){return d<=auj;}).reverse().map(function(d){return '<option value="'+d+'">'+(d===auj?'Aujourd\'hui':fmtJour(d))+'</option>';}).join('')+'</select></div>'
-    +'<div class="form-group"><label>Nombre de pas</label><input type="number" id="pas-nb" inputmode="numeric" placeholder="'+(pj||9000)+'" onkeydown="if(event.key===\'Enter\')enregistrerPas()"></div>'
+    +'<div class="form-group mt1"><label>Jour</label><select id="pas-jour">'+derniersJours(7).map(function(d,i){return '<option value="'+d+'">'+(i===0?'Aujourd\'hui':i===1?'Hier':fmtJour(d))+'</option>';}).join('')+'</select></div>'
+    +'<div class="inline-form mt1"><div class="form-group"><label>Nombre de pas</label><input type="number" id="pas-nb" inputmode="numeric" placeholder="'+(pj||9000)+'" onkeydown="if(event.key===\'Enter\')enregistrerPas()"></div>'
     +'<button class="btn btn-primary" onclick="enregistrerPas()">OK</button></div>'
     +'<div class="week-chart mt2" style="height:110px;position:relative">'
     +'<div style="position:absolute;left:0;right:0;bottom:'+(18+PAS_MIN/max*80)+'px;border-top:1px dashed var(--border2)"></div>'
@@ -3335,6 +3462,7 @@ function htmlCardio(){
     +'<div style="display:flex;gap:8px;margin-top:.75rem">'+[20,25,30].map(function(m){return '<button class="btn btn-ghost" style="flex:1" onclick="ajouterVelo('+m+')">+ '+m+' min</button>';}).join('')+'</div>'
     +(vs.length?'<div class="mt1">'+vs.slice().sort(function(a,b){return a.d<b.d?1:-1;}).map(function(v){return '<div class="row-line"><span>'+fmtJour(v.d)+'</span><span style="display:flex;align-items:center;gap:6px">'+v.min+' min<button class="delete-btn" onclick="supprimerVelo(\''+v.id+'\')" aria-label="Supprimer">✕</button></span></div>';}).join('')+'</div>':'')
     +'</div>';
+  h+=htmlSante();
   h+='<div class="muted" style="padding:0 .25rem">Les pas et le vélo ne s\'ajoutent pas à ton objectif de '+getMacroGoals().kcal+' kcal : ils sont déjà comptés dedans.</div>';
   return h;
 }
@@ -3508,7 +3636,7 @@ state.currentDay=getTodayName();
 document.getElementById('modal-day').value=state.currentDay;
 renderDashboard();
 if(location.hash==='#complements'){showPage('suivi');setSuiviTab('complements');}
-initSync().then(initRappels);
+initSync().then(function(){initRappels();initSante();});
 
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='complements'){showPage('suivi');setSuiviTab('complements');}});}

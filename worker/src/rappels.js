@@ -66,7 +66,7 @@ async function envoyerPush(env, endpoint) {
   return r.status;
 }
 
-function heureLocale(tz) {
+export function heureLocale(tz) {
   let parts;
   try {
     parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
