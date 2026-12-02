@@ -10,3 +10,7 @@ ALLOWED_ORIGINS = "https://tijiii.github.io"
 # entre tes appareils. Créée automatiquement au premier déploiement.
 [[kv_namespaces]]
 binding = "CALTRACK"
+
+# Rappels des compléments : toutes les 5 minutes, envoie ceux dont l'heure est passée
+[triggers]
+crons = ["*/5 * * * *"]

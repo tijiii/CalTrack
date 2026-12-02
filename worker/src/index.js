@@ -11,6 +11,8 @@
 //   POST /objectif → objectif écrit en langage libre traduit en réglages (voir objectif.js)
 //   GET /aliments?q= → produits de marque trouvés dans Open Food Facts (voir aliments.js)
 //   POST /fiche   → fiche détaillée d'une recette (voir fiche.js)
+//   /push/…       → rappels quotidiens des compléments (voir rappels.js)
+//   cron          → toutes les 5 min, envoie les rappels dont l'heure est passée
 //
 // Le site passe par son origine (ALLOWED_ORIGINS).
 
@@ -19,6 +21,7 @@ import { handleRecettes } from './recettes.js';
 import { handleObjectif } from './objectif.js';
 import { handleAliments } from './aliments.js';
 import { handleFiche } from './fiche.js';
+import { handlePush, runRappels } from './rappels.js';
 
 const DB_KEY = 'db';
 const BACKUP_DAYS = 30;
@@ -91,6 +94,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/store' || url.pathname.startsWith('/store/')) return handleStore(request, env, url);
+    if (url.pathname.startsWith('/push/')) {
+      const cors = corsHeaders(request.headers.get('Origin') || '', env);
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: (({ ok, ...h }) => h)(cors) });
+      return handlePush(request, env, cors, reply, url);
+    }
     const handlers = { '/plan': handlePlan, '/recettes': handleRecettes, '/objectif': handleObjectif, '/aliments': handleAliments, '/fiche': handleFiche };
     if (handlers[url.pathname]) {
       const cors = corsHeaders(request.headers.get('Origin') || '', env);
@@ -98,5 +106,8 @@ export default {
       return handlers[url.pathname](request, env, cors, reply);
     }
     return new Response('Introuvable', { status: 404 });
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runRappels(env));
   },
 };

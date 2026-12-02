@@ -1,4 +1,4 @@
-var CACHE = 'caltrack-v15';
+var CACHE = 'caltrack-v16';
 var ASSETS = ['./index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 // Au-delà, on sert la copie gardée : en avion (wifi de bord lent), la page
 // s'ouvre tout de suite au lieu d'attendre le réseau.
@@ -78,6 +78,48 @@ self.addEventListener('fetch', function(e) {
       if (cached) return cached;
       return fetch(e.request).then(function(resp) { return keep(e.request, resp); })
         .catch(function() { return caches.match('./index.html'); });
+    })
+  );
+});
+
+// ── Rappels des compléments ──
+// Le serveur envoie une notification sans contenu ; on lui demande le texte
+// du rappel (worker/src/rappels.js). Sans réponse, un texte par défaut.
+var PUSH_URL = 'https://caltrack-sync.tom-9dd.workers.dev/push';
+
+self.addEventListener('push', function(e) {
+  e.waitUntil(
+    self.registration.pushManager.getSubscription().then(function(sub) {
+      if (!sub) return null;
+      return fetch(PUSH_URL + '/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: sub.endpoint })
+      }).then(function(r) { return r.ok ? r.json() : null; });
+    }).catch(function() { return null; }).then(function(m) {
+      m = m || {};
+      return self.registration.showNotification(m.title || 'CalTrack', {
+        body: m.body || 'Pense à tes compléments du jour.',
+        icon: 'icon-192.png',
+        badge: 'icon-192.png',
+        tag: m.tag || 'caltrack-rappel'
+      });
+    })
+  );
+});
+
+self.addEventListener('notificationclick', function(e) {
+  e.notification.close();
+  var cible = new URL('./#complements', self.registration.scope).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) {
+          list[i].postMessage({ type: 'complements' });
+          return list[i].focus();
+        }
+      }
+      return self.clients.openWindow(cible);
     })
   );
 });
