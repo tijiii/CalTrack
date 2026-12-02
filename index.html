@@ -297,7 +297,12 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
   .modal-bg{align-items:flex-end}
   .modal{border-radius:var(--rlg);padding:1.25rem 1rem calc(1rem + env(safe-area-inset-bottom));width:100%}
   /* search results : au dessus du champ sur mobile */
-  .search-results{position:fixed;left:.75rem;right:.75rem;bottom:auto;max-height:40vh;z-index:300;top:auto}
+  .search-results{position:static;margin-top:4px;box-shadow:none;max-height:45vh}
+  /* place pour remonter le champ de recherche en haut de la fenêtre */
+  #add-modal .modal:has(#modal-results[style*="block"]){padding-bottom:calc(50vh + env(safe-area-inset-bottom))}
+  /* pendant la recherche, la liste prend toute la largeur */
+  #add-modal .modal:has(#modal-results[style*="block"]) .scan-btn{display:none}
+  .search-icon{top:1.45rem}
   /* bloquer le scroll de l'arrière plan quand modal ouverte */
   .bot-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border2);z-index:100;padding-bottom:env(safe-area-inset-bottom)}
   .bot-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px;background:none;border:none;color:var(--text3);font-size:.6rem;font-family:var(--font-body);cursor:pointer;min-height:54px}
@@ -615,8 +620,8 @@ tr.just-added td{animation:row-flash 1.2s ease-out}
       <div id="meal-items" class="mt1"></div>
       <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text2);margin-top:.5rem;cursor:pointer"><input type="checkbox" id="meal-keep" checked style="width:auto;min-height:0"> Garder ce repas dans mes favoris pour le refaire</label>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:1rem">
-      <button class="btn btn-ghost" style="flex:1" onclick="openBarcodeScanner()">📷 Scanner</button>
+    <div style="display:flex;gap:8px;margin-bottom:1rem;align-items:flex-start">
+      <button class="btn btn-ghost scan-btn" style="flex:1;align-self:stretch;max-height:2.9rem" onclick="openBarcodeScanner()">📷 Scanner</button>
       <div class="form-group" style="flex:3;margin:0">
         <div class="search-wrap">
           <span class="search-icon">🔍</span>
@@ -1159,33 +1164,30 @@ function renderSearchResults(local,off,loading,offline){
   var res=document.getElementById('modal-results');
   res.innerHTML=html;
   if(!html){res.style.display='none';return;}
-  // Positionner au-dessus du champ de recherche sur mobile
-  var input=document.getElementById('modal-search');
-  var rect=input.getBoundingClientRect();
-  var isMobile=window.innerWidth<=768;
-  if(isMobile){
-    res.style.position='fixed';
-    res.style.left='.75rem';
-    res.style.right='.75rem';
-    res.style.width='auto';
-    // Si le clavier est ouvert (viewport réduit), mettre au-dessus
-    var spaceBelow=window.innerHeight-rect.bottom;
-    var spaceAbove=rect.top;
-    if(spaceBelow<200&&spaceAbove>150){
-      res.style.bottom=(window.innerHeight-rect.top+4)+'px';
-      res.style.top='auto';
-    } else {
-      res.style.top=(rect.bottom+4)+'px';
-      res.style.bottom='auto';
-    }
-    res.style.maxHeight='45vh';
-    res.style.zIndex='9999';
-  } else {
-    res.style.position='';res.style.left='';res.style.right='';
-    res.style.top='';res.style.bottom='';res.style.maxHeight='';res.style.zIndex='';
+  // Sur téléphone, la liste reste dans la fenêtre, juste sous le champ :
+  // un positionnement « fixe » se décale sur iPhone quand le clavier s'ouvre.
+  // On remonte le champ en haut de la fenêtre pour que la liste tienne entre
+  // le champ et le clavier.
+  if(window.innerWidth<=768){
+    res.style.display='block';
+    placerResultats();
+    return;
   }
   res.style.display='block';
 }
+
+function placerResultats(){
+  var res=document.getElementById('modal-results');
+  if(!res||res.style.display==='none'||window.innerWidth>768)return;
+  var input=document.getElementById('modal-search'),modal=input.closest('.modal');
+  var haut=modal.getBoundingClientRect().top,r=input.getBoundingClientRect();
+  modal.scrollTop+=r.top-haut-12;
+  // Hauteur visible réelle (sans le clavier) sous le champ
+  var vv=window.visualViewport,visible=vv?vv.height+vv.offsetTop:window.innerHeight;
+  var dispo=visible-input.getBoundingClientRect().bottom-16;
+  res.style.maxHeight=Math.max(140,Math.min(dispo,window.innerHeight*0.55))+'px';
+}
+if(window.visualViewport)visualViewport.addEventListener('resize',placerResultats);
 
 function selectFoodObj(s){
   var f=JSON.parse(s);selFood=f;
@@ -2667,15 +2669,16 @@ function hideSheet(id){
   bg._closeT=setTimeout(function(){if(!bg.classList.contains('open')){bg.classList.remove('closing');var m=bg.querySelector('.modal');m.style.transform='';m.style.removeProperty('--drag');}},260);
 }
 var SHEET_CLOSE={'add-modal':function(){closeModal();},'ai-modal':function(){closeAIModal();},'scan-modal':function(){closeBarcodeScanner();},'edit-modal':function(){closeEditEntry();}};
-// Glisser vers le bas pour fermer : depuis la poignée, ou n'importe où dans la
-// fenêtre quand elle est déjà tout en haut de son défilement.
+// Glisser vers le bas pour fermer : depuis la poignée ou le titre seulement.
 function initSheetDrag(id){
   var bg=document.getElementById(id),m=bg.querySelector('.modal');
   var y0=0,t0=0,dy=0,active=false,dragging=false,fromHandle=false;
   m.addEventListener('touchstart',function(e){
     var t=e.target;
-    fromHandle=!!t.closest('.modal-handle');
-    if(!fromHandle&&(t.closest('input,textarea,select,video,.search-results')||m.scrollTop>0)){active=false;return;}
+    // Fermer en glissant seulement depuis la poignée ou le titre : un glissé
+    // dans le contenu (liste de propositions, formulaire) fait défiler
+    fromHandle=!!t.closest('.modal-handle,h3');
+    if(!fromHandle){active=false;return;}
     active=true;dragging=false;dy=0;y0=e.touches[0].clientY;t0=Date.now();
   },{passive:true});
   m.addEventListener('touchmove',function(e){
