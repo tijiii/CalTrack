@@ -1161,7 +1161,7 @@ function searchLocal(q){
   var qn=normTxt(q),qs=qn;
   SYN_LOCAL.forEach(function(s){qs=qs.replace(s[0],s[1]);});
   var listes=[qn,qs].map(function(t){return t.split(/\s+/).filter(Boolean);});
-  return getAllFoods().filter(function(f){var n=normTxt(f.nom);return listes.some(function(mots){return mots.every(function(m){return n.indexOf(m)>=0;});});}).slice(0,5);
+  return getAllFoods().filter(function(f){var n=normTxt(f.nom);return listes.some(function(mots){return mots.every(function(m){return n.indexOf(m)>=0||(m.length>3&&/s$/.test(m)&&n.indexOf(m.slice(0,-1))>=0);});});}).slice(0,5);
 }
 
 function renderSearchResults(local,off,loading,offline){
