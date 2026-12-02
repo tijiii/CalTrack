@@ -13,7 +13,39 @@
 const UA = 'CalTrack/1.0 (https://tijiii.github.io)';
 const TIMEOUT_MS = 6000;
 const CACHE_TTL = 86400;
-const MAX_RESULTS = 20;
+const MAX_RESULTS = 30;
+const MOTS_VIDES = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'au', 'aux', 'et', 'en', 'a']);
+
+// Mots du quotidien → mots des fiches produits (« patates » n'apparaît presque
+// jamais : les paquets disent « pommes de terre »)
+const SYNONYMES = [
+  [/\bpatates?\b(?!\s+douces?)/g, 'pommes de terre'],
+  [/\bpdt\b/g, 'pommes de terre'],
+  [/\bsurgeles?\b|\bsurgelees?\b/g, 'surgelees'],
+  [/\bblanc de poulet\b/g, 'filet de poulet'],
+  [/\byaourts?\b/g, 'yaourt'],
+];
+
+// Enseignes : leurs produits sont rangés par marque (brands_tags)
+const ENSEIGNES = [
+  ['monoprix', 'monoprix'], ['carrefour', 'carrefour'], ['auchan', 'auchan'],
+  ['marque repere', 'marque-repere'], ['leclerc', 'marque-repere'], ['casino', 'casino'],
+  ['franprix', 'franprix'], ['picard', 'picard'], ['intermarche', 'intermarche'],
+  ['lidl', 'lidl'], ['aldi', 'aldi'], ['super u', 'u'], ['systeme u', 'u'], ['bio village', 'bio-village'],
+];
+
+function enseigneDe(qn) {
+  for (const [mot, tag] of ENSEIGNES) {
+    if ((' ' + qn + ' ').includes(' ' + mot + ' ')) return { tag, reste: (' ' + qn + ' ').replace(' ' + mot + ' ', ' ').trim() };
+  }
+  return null;
+}
+
+function avecSynonymes(qn) {
+  let t = qn;
+  for (const [re, rempl] of SYNONYMES) t = t.replace(re, rempl);
+  return t;
+}
 const FIELDS = 'code,product_name,product_name_fr,generic_name_fr,brands,quantity,serving_size,nutriments,countries_tags';
 
 function normalize(s) {
@@ -81,8 +113,10 @@ async function searchNew(q, signal) {
   return data.hits || [];
 }
 
-async function searchOld(q, signal) {
-  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=40&lc=fr&fields=${FIELDS}`;
+async function searchOld(q, signal, marque) {
+  // marque : filtre sur la marque (ex : tous les « monoprix » qui contiennent les mots)
+  const filtre = marque ? `&tagtype_0=brands&tag_contains_0=contains&tag_0=${encodeURIComponent(marque)}` : '';
+  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=40&lc=fr&fields=${FIELDS}${filtre}`;
   const data = await fetchJson(url, signal);
   return data.products || [];
 }
@@ -90,7 +124,8 @@ async function searchOld(q, signal) {
 // Plus il y a de mots tapés retrouvés dans le nom et la marque, plus le produit
 // remonte ; à égalité, les produits vendus en France passent devant.
 function rank(produits, q) {
-  const mots = normalize(q).split(' ').filter(m => m.length > 1);
+  const qn = normalize(q);
+  const mots = [...new Set(avecSynonymes(qn).split(' ').concat(qn.split(' ')))].filter(m => m.length > 1 && !MOTS_VIDES.has(m));
   return produits
     .map((p, i) => {
       const nom = normalize(p.nom);
@@ -111,7 +146,19 @@ function rank(produits, q) {
 export async function searchAliments(q) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  const results = await Promise.allSettled([searchNew(q, ctrl.signal), searchOld(q, ctrl.signal)]);
+  // Plusieurs recherches en parallèle : la phrase telle quelle, avec les
+  // synonymes, et filtrée sur l'enseigne si elle est citée (« frites monoprix »).
+  // Une recherche qui échoue n'empêche pas les autres.
+  const qn = normalize(q), qs = avecSynonymes(qn), ens = enseigneDe(qs);
+  const taches = [searchNew(q, ctrl.signal), searchOld(q, ctrl.signal)];
+  // L'ancien moteur est limité à quelques recherches par minute : on le garde
+  // pour la phrase telle quelle et le filtre d'enseigne
+  if (qs !== qn) taches.push(searchNew(qs, ctrl.signal));
+  if (ens) {
+    if (ens.reste) taches.push(searchNew(`${ens.reste} brands_tags:"${ens.tag}"`, ctrl.signal));
+    taches.push(searchOld(ens.reste || ens.tag, ctrl.signal, ens.tag));
+  }
+  const results = await Promise.allSettled(taches);
   clearTimeout(timer);
   const seen = new Set();
   const produits = [];
@@ -138,7 +185,7 @@ export async function handleAliments(request, env, cors, json) {
   if (q.length < 2) return json({ produits: [] }, 200, cors);
 
   const cache = caches.default;
-  const cacheKey = new Request(`https://caltrack-cache/aliments?q=${encodeURIComponent(normalize(q))}`);
+  const cacheKey = new Request(`https://caltrack-cache/aliments-v2?q=${encodeURIComponent(normalize(q))}`);
   const cached = await cache.match(cacheKey);
   if (cached) return json(await cached.text(), 200, cors);
 
